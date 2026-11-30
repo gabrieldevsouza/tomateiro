@@ -101,8 +101,10 @@ const CycleStep = memo(function CycleStep({
             data-lower-row={isLowerRow || undefined}
             data-row-start={isRowStart || undefined}
             aria-current={isCurrent ? "step" : undefined}
-            aria-label={`Focus session ${index + 1} of ${focusCount}: ${state}. Progress: ${percentage}%.${pauseLabel}`}
-        />
+        >
+            {/* Scan navigation reads the current text when the user revisits a step. */}
+            <span className="sr-only">{`Focus session ${index + 1} of ${focusCount}: ${state}. Progress: ${percentage}%.${pauseLabel}`}</span>
+        </li>
     );
 });
 
@@ -149,7 +151,7 @@ function CycleSteps({
                         // Wrap native-size items and center each row; allow the lower entry to overflow.
                         className="steps pomodoro-steps flex flex-wrap justify-center gap-y-2 w-[calc(var(--pomodoro-steps-columns)*4rem)] overflow-visible [--color-primary:#fde047] [--color-primary-content:#915100] [--color-base-content:#A5B1CE] [--color-base-300:#2B416B]"
                         style={{ "--pomodoro-steps-columns": columnCount } as CSSProperties}
-                        aria-label={`Cycle progress: ${focusCount} focus ${focusCount === 1 ? "session" : "sessions"}`}
+                        aria-label={`Cycle progress: ${focusCount} focus ${focusCount === 1 ? "session" : "sessions"}. Skipped phases count in full toward progress.`}
                     >
                         {focusProgress.map((progress, index) => {
                             const isCurrent = index === currentFocusIndex && !isCurrentFocusComplete;

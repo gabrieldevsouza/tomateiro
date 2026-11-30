@@ -17,8 +17,8 @@ function getDaisyVisualRatio(markup: string) {
 }
 
 describe("pizzas e pausas nos Steps ativos", () => {
-    function markers(state: PomodoroTimerState) {
-        const markup = renderToStaticMarkup(<CycleSteps
+    function renderSteps(state: PomodoroTimerState) {
+        return renderToStaticMarkup(<CycleSteps
             focusProgress={getPomodoroCycleProgress(state).focusProgress}
             currentFocusIndex={Math.floor(state.cyclePhaseIndex / 2)}
             isCurrentFocusComplete={state.phase !== "focus" || state.status === "completed"}
@@ -28,6 +28,10 @@ describe("pizzas e pausas nos Steps ativos", () => {
             endsAtMs={state.endsAtMs}
             transitionId={0}
         />);
+    }
+
+    function markers(state: PomodoroTimerState) {
+        const markup = renderSteps(state);
         return [...markup.matchAll(/<li\b[^>]*>[\s\S]*?<\/li>/g)].map(([element]) => {
             const pauseRatio = element.match(/--pomodoro-pause-ratio:([\d.e+-]+)/)?.[1];
             if (pauseRatio === undefined) throw new Error("Preenchimento fracionário da pausa ausente");
@@ -68,6 +72,25 @@ describe("pizzas e pausas nos Steps ativos", () => {
         expect(items[1].element).toContain("Focus session 2 of 3: current.");
         expect(items[1].element).toContain('aria-current="step"');
         expect(items[2].element).toContain("Focus session 3 of 3: upcoming.");
+    });
+
+    test("a leitura por linha encontra o estado e o conector no texto de cada item", () => {
+        function textOfSteps(state: PomodoroTimerState) {
+            return markers(state).map(({ element }) => element.replace(/<[^>]*>/g, ""));
+        }
+        const ready = initialState(2);
+        expect(renderSteps(ready)).toContain('aria-label="Cycle progress: 2 focus sessions. Skipped phases count in full toward progress."');
+        const first = pomodoroTimerReducer(ready, { type: "start", nowMs: 0 });
+        const ended = pomodoroTimerReducer(first, { type: "tick", nowMs: 1_000 });
+        expect(textOfSteps(ready)[0]).toBe("Focus session 1 of 2: current. Progress: 0%.");
+        expect(textOfSteps(ended)[0]).toBe("Focus session 1 of 2: ended. Progress: 100%.");
+        const skipped = pomodoroTimerReducer(first, { type: "skip" });
+        const runningBreak = pomodoroTimerReducer(skipped, { type: "start", nowMs: 1_000 });
+        const pausedBreak = pomodoroTimerReducer(runningBreak, { type: "pause", nowMs: 1_500 });
+        expect(textOfSteps(pausedBreak)).toEqual([
+            "Focus session 1 of 2: ended. Progress: 100%.",
+            "Focus session 2 of 2: upcoming. Progress: 0%. Break between focus sessions 1 and 2: 50%.",
+        ]);
     });
 
     test("frações avançam sem antecipar pausas e a retomada conserva o progresso", () => {
@@ -174,7 +197,7 @@ describe("pizzas e pausas nos Steps ativos", () => {
         expect(single[0].element).not.toContain("Break between");
         // Inspect the attribute, not the Tailwind variant inside className.
         expect(single[0].element).not.toMatch(/\sdata-row-start=/);
-        expect(single[0].element).toMatch(/><\/li>$/);
+        expect(single[0].element).toMatch(/><span class="sr-only">[^<]+<\/span><\/li>$/);
     });
 
     test("até quatro focos permanecem em uma fileira, sem entrada de segunda fileira", () => {
