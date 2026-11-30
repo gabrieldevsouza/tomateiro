@@ -27,10 +27,11 @@ function SelectionView() {
                     className="
                         [grid-area:main]
                         bg-green-400
+                        text-[#212940]
                         min-w-0
                     "
                 >
-                    Main
+                    Timers
                     <TimersGrid />
                 </div>
 
@@ -38,9 +39,10 @@ function SelectionView() {
                     className="
                         [grid-area:conf]
                         bg-yellow-600
+                        text-[#212940]
                     "
                 >
-                    Conf
+                    Settings
                 </div>
             </div>
         </section>

@@ -1,12 +1,37 @@
+import { useRef, type CSSProperties } from "react";
 import { getProgressPercentage } from "../model/pomodoroTimer";
+import { PROGRESS_RATIO_PROPERTY, useProgressAnimation } from "./useProgressAnimation";
 
 type ProgressIndicatorProps = {
 	totalDurationMs: number;
 	remainingMs: number;
+	phaseDurationMs?: number;
+	cycleAccountedBeforePhaseMs?: number;
+	endsAtMs?: number | null;
+	transitionId?: number;
 };
 
-function ProgressIndicator({ totalDurationMs, remainingMs }: ProgressIndicatorProps) {
+function ProgressIndicator({
+	totalDurationMs,
+	remainingMs,
+	phaseDurationMs = 0,
+	cycleAccountedBeforePhaseMs = 0,
+	endsAtMs = null,
+	transitionId = 0,
+}: ProgressIndicatorProps) {
+	const progressContainerRef = useRef<HTMLDivElement>(null);
 	const progress = getProgressPercentage(totalDurationMs, remainingMs);
+	const elapsedMs = Math.max(0, Math.min(totalDurationMs, totalDurationMs - remainingMs));
+	const progressRatio = totalDurationMs > 0 ? elapsedMs / totalDurationMs : 0;
+	const isAnimating = endsAtMs !== null && phaseDurationMs > 0 && totalDurationMs > 0;
+	useProgressAnimation(progressContainerRef, {
+		ratio: progressRatio,
+		phaseStartRatio: totalDurationMs > 0 ? Math.max(0, Math.min(1, cycleAccountedBeforePhaseMs / totalDurationMs)) : 0,
+		phaseEndRatio: totalDurationMs > 0 ? Math.max(0, Math.min(1, (cycleAccountedBeforePhaseMs + phaseDurationMs) / totalDurationMs)) : 0,
+		phaseDurationMs,
+		endsAtMs: isAnimating ? endsAtMs : null,
+		transitionId,
+	});
 
 	return (
 		<div className="
@@ -19,7 +44,7 @@ function ProgressIndicator({ totalDurationMs, remainingMs }: ProgressIndicatorPr
 			grid-cols-[minmax(0,1fr)]
 		" >
 
-			<div className="
+			<div ref={progressContainerRef} className="
 
 
 				col-start-1
@@ -30,44 +55,59 @@ function ProgressIndicator({ totalDurationMs, remainingMs }: ProgressIndicatorPr
 				justify-center
 				items-center
 			"
-				style={{containerType: "size"}}
+				// One animated ratio drives the native fill and the matching text clip.
+				style={{
+					containerType: "size",
+					[PROGRESS_RATIO_PROPERTY]: isAnimating ? undefined : progressRatio,
+					"--pomodoro-progress-static-ratio": progressRatio,
+				} as CSSProperties}
 			>
+				{/* Blink's internal fill stays full width; clip its animated fraction only once.
+				    Gecko keeps native value/max sizing. Both retain DaisyUI's progress element. */}
 				<progress
-  					className="
+					className="
 						progress
-						w-full 
+						pomodoro-progress
+						w-full
 						h-full
 						rounded-full
-						[&::-webkit-progress-bar]:bg-[#696D79]
-						[&::-moz-progress-bar]:bg-[#696D79]
-						[&::-webkit-progress-value]:bg-[#C2C4D8]
-						[&::-moz-progress-value]:bg-[#C2C4D8]
+						bg-[#2B416B]
+						text-[#C2C4D8]
+						[&::-webkit-progress-bar]:bg-[#2B416B]
 						[&::-webkit-progress-value]:rounded-full
+						[&::-webkit-progress-value]:inline-full!
+						[&::-webkit-progress-value]:[clip-path:inset(0_calc((1-var(--pomodoro-progress-ratio))*100%)_0_0_round_9999px)]
+						[&::-webkit-progress-value]:transition-none
 						[&::-moz-progress-bar]:rounded-full
+						[&::-moz-progress-bar]:transition-none
 					"
-					value={progress}
-  					max={100}
-					aria-label="Progresso do ciclo completo"
+					value={elapsedMs}
+					max={Math.max(1, totalDurationMs)}
+					aria-label="Overall cycle progress"
+					aria-valuetext={`${progress}%`}
 				/>
 				<span
+					aria-hidden="true"
 					className="
 						absolute
 						inset-0
-						flex
-						items-center
-						justify-center
 						font-[Epilogue]
 						font-semibold
 						pointer-events-none
-						text-[#212940]
+						text-[#A5B1CE]
+						supports-[-moz-appearance:none]:[--pomodoro-progress-ratio:var(--pomodoro-progress-static-ratio)]
 					"
 					style={{
 						fontSize: "min(40cqw,60cqh)",
-						transform: "translateY(0.1em)",
 					}}
-						>
-							{progress}%
-						</span>
+				>
+					<span className="absolute inset-0 flex items-center justify-center translate-y-[0.1em]">{progress}%</span>
+					{/* Match the fill's rounded clip, including the edge crossing a digit.
+					    Gecko's native fill uses value/max, so its text uses the same static ratio. */}
+					<span className="absolute inset-0 text-[#212940] [clip-path:inset(0_calc((1-var(--pomodoro-progress-ratio))*100%)_0_0_round_9999px)]">
+						<span className="absolute inset-0 flex items-center justify-center translate-y-[0.1em]">{progress}%</span>
+					</span>
+				</span>
 			</div>
 				
 		</div>

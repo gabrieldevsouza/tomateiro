@@ -2,26 +2,26 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PiCopySimple, PiMinusBold, PiSquare, PiXBold } from "react-icons/pi";
 import WindowControlButton from "./WindowControlButton";
 
-const appWindow = getCurrentWindow();
-
-function executeWindowAction(action: () => Promise<void>) {
-	void action().catch((error: unknown) => {
+async function executeWindowAction(action: () => Promise<void>) {
+	try {
+		await action();
+	} catch (error: unknown) {
 		console.error(
-			"Falha ao executar comando de janela:",
+			"Failed to execute window command:",
 			error,
 		);
-	});
+	}
 }
 
 function WindowControls({ isMaximized }: { isMaximized: boolean }) {
 	return (
 		<div className="flex h-full items-stretch">
 			<WindowControlButton
-				ariaLabel="Minimizar janela"
+				ariaLabel="Minimize window"
 				variant="default"
 				onClick={() =>
-					executeWindowAction(() =>
-						appWindow.minimize()
+					void executeWindowAction(() =>
+						getCurrentWindow().minimize()
 					)
 				}
 			>
@@ -29,11 +29,11 @@ function WindowControls({ isMaximized }: { isMaximized: boolean }) {
 			</WindowControlButton>
 
 			<WindowControlButton
-				ariaLabel={isMaximized ? "Restaurar janela" : "Maximizar janela"}
+				ariaLabel={isMaximized ? "Restore window" : "Maximize window"}
 				variant="default"
 				onClick={() =>
-					executeWindowAction(() =>
-						appWindow.toggleMaximize()
+					void executeWindowAction(() =>
+						getCurrentWindow().toggleMaximize()
 					)
 				}
 			>
@@ -45,11 +45,11 @@ function WindowControls({ isMaximized }: { isMaximized: boolean }) {
 			</WindowControlButton>
 
 			<WindowControlButton
-				ariaLabel="Fechar janela"
+				ariaLabel="Close window"
 				variant="danger"
 				onClick={() =>
-					executeWindowAction(() =>
-						appWindow.close()
+					void executeWindowAction(() =>
+						getCurrentWindow().close()
 					)
 				}
 			>

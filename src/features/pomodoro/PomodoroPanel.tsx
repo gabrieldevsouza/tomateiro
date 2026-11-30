@@ -1,4 +1,4 @@
-import CycleCounter from "./components/CycleCounter";
+import CycleSteps from "./components/CycleSteps";
 import ProgressIndicator from "./components/ProgressIndicator";
 import TimerControls from "./components/TimerControls";
 import TimerDisplay, { type TimerDisplayMode } from "./components/TimerDisplay";
@@ -12,6 +12,7 @@ import {
 	isValidPomodoroSettings,
 	type PomodoroPhase,
 	type PomodoroSettings,
+	type PomodoroTimerAction,
 } from "./model/pomodoroTimer";
 
 import { useEffect, useReducer } from "react";
@@ -20,9 +21,9 @@ import { useEffect, useReducer } from "react";
 const TIMER_DISPLAY_MODE: TimerDisplayMode = "countdown";
 
 const phaseLabels: Record<PomodoroPhase, string> = {
-	focus: "Foco",
-	shortBreak: "Pausa curta",
-	longBreak: "Pausa longa",
+	focus: "Focus",
+	shortBreak: "Short break",
+	longBreak: "Long break",
 };
 
 type PomodoroPanelProps = {
@@ -36,22 +37,33 @@ function PomodoroPanel({ isEditing, onCloseEditor }: PomodoroPanelProps) {
 		undefined,
 		createInitialPomodoroTimerState,
 	);
+	// Only user actions request a short catch-up; millisecond ticks keep their natural motion.
+	const [progressTransitionId, requestProgressTransition] = useReducer((id: number) => id + 1, 0);
 	const cycleProgress = getPomodoroCycleProgress(timerState);
+
+	function dispatchWithProgressTransition(action: PomodoroTimerAction) {
+		dispatch(action);
+		if (pomodoroTimerReducer(timerState, action) !== timerState) requestProgressTransition();
+	}
 
 	useEffect(() => {
 		if (timerState.status !== "running") {
 			return;
 		}
 
-		const intervalId = window.setInterval(() => {
+		function tick() {
 			dispatch({
 				type: "tick",
 				nowMs: performance.now(),
 			});
-		}, 250);
+		}
+		// Request 1 ms updates; browser scheduling may clamp or delay callbacks.
+		const intervalId = window.setInterval(tick, 1);
+		document.addEventListener("visibilitychange", tick);
 
 		return () => {
 			window.clearInterval(intervalId);
+			document.removeEventListener("visibilitychange", tick);
 		};
 	}, [timerState.status]);
 
@@ -59,14 +71,16 @@ function PomodoroPanel({ isEditing, onCloseEditor }: PomodoroPanelProps) {
 		if (!isValidPomodoroSettings(settings)) return;
 		// Account for a deadline reached since the last display tick before replacing the block.
 		dispatch({ type: "tick", nowMs: performance.now() });
-		dispatch({ type: "configure", settings });
+		dispatchWithProgressTransition({ type: "configure", settings });
 		onCloseEditor();
 	}
 
-	// Inner tracks total 213.84 units; only the bottom spacer funds the added cycle height.
 	return (
 		<>
-		<div className="grid aspect-8/9 w-[min(100cqw,88.8889cqh)] grid-cols-[minmax(0,3fr)_minmax(0,10fr)_minmax(0,3fr)] grid-rows-[minmax(0,3fr)_minmax(0,19.8fr)_minmax(0,2.2fr)]">
+		<div className="grid aspect-8/9 w-[min(100cqw,88.8889cqh)] grid-cols-[minmax(0,3fr)_minmax(0,10fr)_minmax(0,3fr)] grid-rows-[minmax(0,1fr)_minmax(0,4fr)_minmax(0,1fr)]">
+			{/* Fit Steps and timer to their content; rows 2, 4 and 6 share the remaining
+			    height equally. Progress and controls keep their original shares of 180fr.
+			    Steps may span the outer panel: (3 + 10 + 3) / 10 times this central column. */}
 			<div
 				className="
 					row-start-2
@@ -77,10 +91,14 @@ function PomodoroPanel({ isEditing, onCloseEditor }: PomodoroPanelProps) {
 					w-full
 					min-h-0
 					min-w-0
-					grid-rows-[minmax(0,51.84fr)_minmax(0,25fr)_minmax(0,46fr)_minmax(0,25fr)_minmax(0,13fr)_minmax(0,25fr)_minmax(0,28fr)]
+					@container-size
+					[--pomodoro-steps-width-ratio:calc(16/10)]
+					[--pomodoro-steps-row-ratio:calc(55.5/180)]
+					[--pomodoro-timer-row-ratio:calc(46/180)]
+					grid-rows-[auto_minmax(0,1.2fr)_auto_minmax(0,1.2fr)_calc(100%*13/180)_minmax(0,1fr)_calc(100%*28/180)]
 				"
 			>
-				<div className="absolute inset-x-0 bottom-full h-[calc(100%*125/1188)] @container-size">
+				<div className="absolute inset-x-0 bottom-full h-[12.5%] @container-size">
 					<p
 						className="flex h-full items-center justify-center whitespace-nowrap font-[Epilogue] text-[#00CBEA] leading-none"
 						style={{ fontSize: "min(7cqw,40cqh)" }}
@@ -95,7 +113,16 @@ function PomodoroPanel({ isEditing, onCloseEditor }: PomodoroPanelProps) {
 					min-h-0
 					min-w-0
 				">
-					<CycleCounter focusProgress={cycleProgress.focusProgress} />
+					<CycleSteps
+						focusProgress={cycleProgress.focusProgress}
+						currentFocusIndex={Math.floor(timerState.cyclePhaseIndex / 2)}
+						isCurrentFocusComplete={timerState.phase !== "focus" || timerState.status === "completed"}
+						phase={timerState.phase}
+						phaseDurationMs={timerState.totalDurationMs}
+						phaseRemainingMs={timerState.remainingMs}
+						endsAtMs={timerState.endsAtMs}
+						transitionId={progressTransitionId}
+					/>
 				</div>
 
 				<div className="
@@ -114,6 +141,10 @@ function PomodoroPanel({ isEditing, onCloseEditor }: PomodoroPanelProps) {
 					<ProgressIndicator
 						totalDurationMs={cycleProgress.totalDurationMs}
 						remainingMs={cycleProgress.remainingMs}
+						phaseDurationMs={timerState.totalDurationMs}
+						cycleAccountedBeforePhaseMs={timerState.cycleAccountedBeforePhaseMs}
+						endsAtMs={timerState.endsAtMs}
+						transitionId={progressTransitionId}
 					/>
 				</div>
 
@@ -126,13 +157,14 @@ function PomodoroPanel({ isEditing, onCloseEditor }: PomodoroPanelProps) {
 						status={timerState.status}
 						canAddMinute={canAddPomodoroMinute(timerState)}
 						onAddMinute={() => {
-							dispatch({ type: "addMinute", nowMs: performance.now() });
+							dispatchWithProgressTransition({ type: "addMinute", nowMs: performance.now() });
 						}}
 						onRestart={() => {
-							dispatch({ type: "restart" });
+							dispatchWithProgressTransition({ type: "restart" });
 						}}
 						onStart={() => {
-							dispatch({
+							const start = timerState.status === "completed" ? dispatchWithProgressTransition : dispatch;
+							start({
 								type: "start",
 								nowMs: performance.now(),
 							});
@@ -144,7 +176,7 @@ function PomodoroPanel({ isEditing, onCloseEditor }: PomodoroPanelProps) {
 							});
 						}}
 						onSkip={() => {
-							dispatch({ type: "skip" });
+							dispatchWithProgressTransition({ type: "skip" });
 						}}
 					/>
 				</div>

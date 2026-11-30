@@ -1,4 +1,4 @@
-import { type ClipboardEvent, type FormEvent, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ClipboardEvent, type SubmitEvent, type SyntheticEvent, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import PrimaryButton from "../../../../components/buttons/PrimaryButton";
 import SecondaryButton from "../../../../components/buttons/SecondaryButton";
@@ -18,7 +18,7 @@ type TimerSettingsDialogProps = {
 };
 
 const editorFieldOrder: (keyof PomodoroSettings)[] = [
-	"focusDurationSeconds", "focusPhasesPerCycle", "shortBreakDurationSeconds", "longBreakDurationSeconds",
+	"focusDurationMs", "focusPhasesPerCycle", "shortBreakDurationMs", "longBreakDurationMs",
 ];
 
 function readFormErrors(form: HTMLFormElement): PomodoroSettingsFormError[] {
@@ -28,17 +28,23 @@ function readFormErrors(form: HTMLFormElement): PomodoroSettingsFormError[] {
 		if (!(input instanceof HTMLInputElement) || input.validity.valid) continue;
 		const field = POMODORO_SETTINGS_FIELDS.find(({ name }) => input.name === name || input.name.startsWith(name + "."));
 		if (!field || errors.some((error) => error.inputName === input.name)) continue;
+		const label = input.getAttribute("aria-label") ?? field.label;
+		const correction = input.validity.stepMismatch
+			? `enter a value in increments of ${input.step || "1"}, starting at ${input.min || "0"}.`
+			: input.min !== "" && input.max !== ""
+				? `enter a whole number from ${input.min} to ${input.max}.`
+				: "enter a valid whole number.";
 		errors.push({
 			field: field.name,
 			inputName: input.name,
-			message: field.label + ": " + (input.validationMessage || "o valor não respeita as restrições deste campo."),
+			message: label + ": " + correction,
 		});
 	}
 	return errors;
 }
 
 function TimerSettingsDialog({ settings, onSave, onClose }: TimerSettingsDialogProps) {
-	if (!isValidPomodoroSettings(settings)) throw new RangeError("Configuração do Pomodoro inválida.");
+	if (!isValidPomodoroSettings(settings)) throw new RangeError("Invalid Pomodoro settings.");
 	const dialogRef = useRef<HTMLDialogElement>(null);
 	const formRef = useRef<HTMLFormElement>(null);
 	const titleId = useId();
@@ -92,7 +98,7 @@ function TimerSettingsDialog({ settings, onSave, onClose }: TimerSettingsDialogP
 		});
 	}
 
-	function handleSubmit(event: FormEvent<HTMLFormElement>) {
+	function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const form = event.currentTarget;
 		// Native constraints must also hold for a programmatically dispatched submit.
@@ -105,12 +111,12 @@ function TimerSettingsDialog({ settings, onSave, onClose }: TimerSettingsDialogP
 		onSave(result.settings);
 	}
 
-	function handleInvalid(event: FormEvent<HTMLFormElement>) {
+	function handleInvalid(event: SyntheticEvent<HTMLFormElement>) {
 		event.preventDefault();
 		showErrors(event.currentTarget, readFormErrors(event.currentTarget));
 	}
 
-	function handleFormInput(event: FormEvent<HTMLFormElement>) {
+	function handleFormInput(event: SyntheticEvent<HTMLFormElement>) {
 		const input = event.target;
 		if (!(input instanceof HTMLInputElement)) return;
 		const field = editorFieldOrder.find((name) => input.name === name || input.name.startsWith(`${name}.`));
@@ -150,7 +156,7 @@ function TimerSettingsDialog({ settings, onSave, onClose }: TimerSettingsDialogP
 		}
 		dialog.addEventListener("keydown", handleDialogKeyDown);
 		const focusFrame = window.requestAnimationFrame(() => {
-			formRef.current?.querySelector<HTMLInputElement>('input[name="focusDurationSeconds.hours"]')?.focus({ preventScroll: true });
+			formRef.current?.querySelector<HTMLInputElement>('input[name="focusDurationMs.hours"]')?.focus({ preventScroll: true });
 		});
 		return () => {
 			window.cancelAnimationFrame(focusFrame);
@@ -159,57 +165,6 @@ function TimerSettingsDialog({ settings, onSave, onClose }: TimerSettingsDialogP
 			dialog.close();
 		};
 	}, [setTitlebarContainer]);
-
-	useLayoutEffect(() => {
-		const dialog = dialogRef.current;
-		const context = document.createElement("canvas").getContext("2d");
-		if (!dialog || !context) return;
-		const inputs = [...dialog.querySelectorAll<HTMLInputElement>('input[type="number"]')];
-		let disposed = false;
-
-		function alignNumberInputs() {
-			if (disposed) return;
-			for (const input of inputs) {
-				const style = getComputedStyle(input);
-				context!.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-				// Referência fixa: trocar o valor nunca desloca a linha de base dos números.
-				const metrics = context!.measureText("0123456789");
-				// Centraliza o conjunto de dígitos usando as métricas da fonte atual.
-				const padding = metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent
-					- metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
-				if (!Number.isFinite(padding)) continue;
-				const top = `${Number(Math.max(0, padding).toFixed(3))}px`;
-				const bottom = `${Number(Math.max(0, -padding).toFixed(3))}px`;
-				if (input.style.paddingTop !== top) input.style.paddingTop = top;
-				if (input.style.paddingBottom !== bottom) input.style.paddingBottom = bottom;
-				// O countdown usa a mesma linha de base, em em para acompanhar o resize imediatamente.
-				const wrapper = input.closest<HTMLElement>(".pomodoro-number-input");
-				const offset = `${Number((padding / (2 * parseFloat(style.fontSize))).toFixed(6))}em`;
-				if (wrapper && wrapper.style.getPropertyValue("--pomodoro-input-offset") !== offset) {
-					wrapper.style.setProperty("--pomodoro-input-offset", offset);
-				}
-			}
-		}
-
-		const resizeObserver = new ResizeObserver(alignNumberInputs);
-		inputs.forEach(input => resizeObserver.observe(input, { box: "border-box" }));
-		const styleObserver = new MutationObserver(alignNumberInputs);
-		styleObserver.observe(dialog, {
-			attributes: true,
-			attributeFilter: ["class", "style"],
-			subtree: true,
-		});
-		document.fonts.addEventListener("loadingdone", alignNumberInputs);
-		void document.fonts.ready.then(alignNumberInputs);
-		alignNumberInputs();
-
-		return () => {
-			disposed = true;
-			resizeObserver.disconnect();
-			styleObserver.disconnect();
-			document.fonts.removeEventListener("loadingdone", alignNumberInputs);
-		};
-	}, []);
 
 	const visibleError = errors.find((error) => error.field === focusedField) ?? errors[0];
 	const invalidFieldCount = new Set(errors.map((error) => error.field)).size;
@@ -253,36 +208,36 @@ function TimerSettingsDialog({ settings, onSave, onClose }: TimerSettingsDialogP
 					"
 				>
 					<DialogTitle id={titleId} className="col-start-2 col-span-2 row-start-2">
-						Editar Tomateiro
+						Timer settings
 					</DialogTitle>
 					<div className="row-start-3 col-start-2 min-w-0 min-h-0 h-full w-full" />
 					<FieldLabel htmlFor={nameInputId} className="col-start-2 row-start-3">
-						Nome do Temporizador
+						Timer name
 					</FieldLabel>
 					<TextInput
 						id={nameInputId}
-						placeholder="Disponível em etapa futura"
+						placeholder="Not available yet"
 						readOnly
 						tabIndex={-1}
 						aria-describedby={nameHelpId}
 						containerClassName="col-start-2 col-span-2 row-start-5"
 					/>
 					<FieldLabel id={fieldId + "-focus-label"} className="col-start-2 row-start-7">
-						Temporizador
+						Focus
 					</FieldLabel>
 					<div className="col-start-2 row-start-9 relative min-w-0 min-h-0 h-full w-full">
 						<TimeInputModal
-							name="focusDurationSeconds"
-							label="Temporizador"
+							name="focusDurationMs"
+							label="Focus"
 							labelledBy={fieldId + "-focus-label"}
-							defaultValue={settings.focusDurationSeconds}
-							inputDescriptionId={descriptionFor("focusDurationSeconds")}
-							invalid={errors.some((error) => error.field === "focusDurationSeconds")}
+							defaultValue={settings.focusDurationMs}
+							inputDescriptionId={descriptionFor("focusDurationMs")}
+							invalid={errors.some((error) => error.field === "focusDurationMs")}
 							onInputFeedback={handleInputFeedback}
 						/>
 					</div>
 					<FieldLabel htmlFor={cyclesInputId} className="col-start-4 row-start-7">
-						Ciclos
+						Sessions
 					</FieldLabel>
 					<div className="col-start-4 row-start-9 w-[40%] relative min-w-0 min-h-0 h-full">
 						<CyclesAmountInputModal
@@ -295,30 +250,30 @@ function TimerSettingsDialog({ settings, onSave, onClose }: TimerSettingsDialogP
 					</div>
 					<div className="col-start-2 row-start-10 min-w-0 min-h-0 h-full w-full" />
 					<FieldLabel id={fieldId + "-short-label"} className="relative col-start-2 row-start-11">
-						Pausa Curta
+						Short break
 					</FieldLabel>
 					<div className="col-start-2 row-start-13 relative min-w-0 min-h-0 h-full w-full">
 						<TimeInputModal
-							name="shortBreakDurationSeconds"
-							label="Pausa curta"
+							name="shortBreakDurationMs"
+							label="Short break"
 							labelledBy={fieldId + "-short-label"}
-							defaultValue={settings.shortBreakDurationSeconds}
-							inputDescriptionId={descriptionFor("shortBreakDurationSeconds")}
-							invalid={errors.some((error) => error.field === "shortBreakDurationSeconds")}
+							defaultValue={settings.shortBreakDurationMs}
+							inputDescriptionId={descriptionFor("shortBreakDurationMs")}
+							invalid={errors.some((error) => error.field === "shortBreakDurationMs")}
 							onInputFeedback={handleInputFeedback}
 						/>
 					</div>
 					<FieldLabel id={fieldId + "-long-label"} className="col-start-4 row-start-11">
-						Pausa Longa
+						Long break
 					</FieldLabel>
 					<div className="col-start-4 row-start-13 relative min-w-0 min-h-0 h-full w-full">
 						<TimeInputModal
-							name="longBreakDurationSeconds"
-							label="Pausa longa"
+							name="longBreakDurationMs"
+							label="Long break"
 							labelledBy={fieldId + "-long-label"}
-							defaultValue={settings.longBreakDurationSeconds}
-							inputDescriptionId={descriptionFor("longBreakDurationSeconds")}
-							invalid={errors.some((error) => error.field === "longBreakDurationSeconds")}
+							defaultValue={settings.longBreakDurationMs}
+							inputDescriptionId={descriptionFor("longBreakDurationMs")}
+							invalid={errors.some((error) => error.field === "longBreakDurationMs")}
 							onInputFeedback={handleInputFeedback}
 						/>
 					</div>
@@ -328,18 +283,18 @@ function TimerSettingsDialog({ settings, onSave, onClose }: TimerSettingsDialogP
 						onClick={onClose}
 						className="col-start-2 col-span-2 row-start-15 mr-[8%] justify-self-end h-full w-[62%]"
 					>
-						Cancelar
+						Cancel
 					</SecondaryButton>
 					<PrimaryButton type="submit" className="col-start-4 row-start-15 h-full w-full">
-						Salvar
+						Save
 					</PrimaryButton>
 				</form>
 			</div>
 			<div className="sr-only">
-				<p id={descriptionId}>O timer continua durante a edição. Salvar alterações reinicia o bloco, pronto para Play.</p>
-				<p id={durationHelpId}>Horas de 0 a 99; minutos e segundos de 0 a 59. Duração total de 00:00:01 a 99:59:59.</p>
-				<p id={cyclesHelpId}>Ciclos: de 1 a 12 focos por bloco, com uma pausa longa após o último foco.</p>
-				<p id={nameHelpId}>O nome do temporizador estará disponível em uma etapa futura.</p>
+				<p id={descriptionId}>Saving changes resets the cycle. The timer keeps running while you edit.</p>
+				<p id={durationHelpId}>Hours: 0 to 99. Minutes and seconds: 0 to 59. Total duration: 00:00:01 to 99:59:59.</p>
+				<p id={cyclesHelpId}>Choose 1 to 12 focus sessions per cycle. A long break follows the last session.</p>
+				<p id={nameHelpId}>Editing the timer name is not available yet.</p>
 				{editorFieldOrder.map((field) => {
 					const fieldErrors = errors.filter((error) => error.field === field);
 					return fieldErrors.length > 0 && <p key={field} id={fieldId + "-" + field + "-error"}>{fieldErrors.map((error) => error.message).join(" ")}</p>;
@@ -350,19 +305,19 @@ function TimerSettingsDialog({ settings, onSave, onClose }: TimerSettingsDialogP
 				aria-live={visibleError ? "assertive" : "polite"}
 				aria-atomic="true"
 				style={{ top: "calc(" + titlebarHeight + " + 1cqmin)" }}
-				className="toast toast-top toast-center pointer-events-none z-10 w-[90%] max-w-[36rem] whitespace-normal p-[1cqmin] font-[Beiruti] text-[clamp(0.75rem,3cqmin,1.25rem)]"
+				className="toast toast-top toast-center pointer-events-none z-10 w-[90%] max-w-xl whitespace-normal p-[1cqmin] font-[Beiruti] text-[clamp(0.75rem,3cqmin,1.25rem)]"
 			>
 				{(visibleError || inputFeedback) && <div className="alert alert-warning alert-soft grid-cols-[minmax(0,1fr)] rounded-none p-[1cqmin] font-medium [font-size:inherit] leading-tight">
-					<span className="min-w-0 break-words">
+					<span className="min-w-0 wrap-break-word">
 						{visibleError?.message ?? inputFeedback}
-						{visibleError && invalidFieldCount > 1 && " (" + invalidFieldCount + " campos precisam de correção.)"}
+						{visibleError && invalidFieldCount > 1 && " (" + invalidFieldCount + " fields need attention.)"}
 					</span>
 				</div>}
 			</div>
 			{!visibleError && !inputFeedback && <p className="pointer-events-none absolute bottom-[1cqmin] z-10 m-0 w-[90%] justify-self-center text-center font-[Beiruti] text-[clamp(0.75rem,2.5cqmin,1rem)] leading-tight">
-				Editar mantém a contagem; salvar alterações reinicia o bloco.
+				Saving changes resets the cycle. The timer keeps running while you edit.
 			</p>}
-			<button type="button" tabIndex={-1} className="modal-backdrop absolute inset-0 col-auto row-auto" aria-label="Fechar edição" onClick={onClose} />
+			<button type="button" tabIndex={-1} className="modal-backdrop absolute inset-0 col-auto row-auto" aria-label="Close settings" onClick={onClose} />
 		</dialog>,
 		document.body,
 	);
