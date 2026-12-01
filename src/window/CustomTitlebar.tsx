@@ -40,7 +40,7 @@ function CustomTitlebar({ onMaximizedChange, portalContainer = null }: CustomTit
 			onPointerMove={handlePointerInside}
 			onPointerLeave={handlePointerOutside}
 			onPointerCancel={handlePointerOutside}
-			className="pointer-events-none absolute inset-x-0 top-0 z-50 transition-[height] duration-300 ease-out motion-reduce:transition-none"
+			className="titlebar-region pointer-events-none absolute inset-x-0 top-0 z-50 transition-[height] duration-300 ease-out motion-reduce:transition-none"
 			style={{
 				height: titlebarHeight,
 				"--titlebar-height": titlebarHeight,

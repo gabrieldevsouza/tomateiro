@@ -39,7 +39,7 @@ function TimerControls({
 	return (
 		<div className="h-full w-full grid grid-cols-[minmax(0,8fr)_minmax(0,59fr)_minmax(0,8fr)]">
 			<div className="col-start-1 h-full min-h-0 min-w-0" />
-			<div className="col-start-2 min-h-0 min-w-0 flex flex-row justify-between">
+			<div className="timer-controls col-start-2 min-h-0 min-w-0 flex flex-row justify-between">
 				<SecondaryControlSlot>
 					<AddMinuteButton onClick={onAddMinute} disabled={!canAddMinute} />
 				</SecondaryControlSlot>

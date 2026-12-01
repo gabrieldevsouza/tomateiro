@@ -30,12 +30,18 @@ export function useProgressAnimation(
 		transitionId: number;
 		transitionEndsAtMs: number | null;
 	} | null>(null);
-	const isAnimating = endsAtMs !== null && phaseDurationMs > 0;
+	const canAnimate = typeof CSS !== "undefined" && typeof CSS.registerProperty === "function"
+		&& typeof Element !== "undefined" && typeof Element.prototype.animate === "function";
+	const isAnimating = canAnimate && endsAtMs !== null && phaseDurationMs > 0;
 	const staticRatio = isAnimating ? null : ratio;
 
 	useLayoutEffect(() => {
 		const element = elementRef.current;
 		if (!element) return;
+		const targetRatio = staticRatio ?? ratio;
+		element.style.setProperty(property, String(targetRatio));
+		// WebKit without numeric custom properties paints the actual timer ratio on each tick.
+		if (!canAnimate) return;
 		const nowMs = performance.now();
 		const previous = previousVisualRef.current;
 		const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -44,8 +50,6 @@ export function useProgressAnimation(
 			: previous.transitionId !== transitionId ? nowMs + PROGRESS_TRANSITION_MS
 			: previous.transitionEndsAtMs;
 		const transitionMs = Math.max(0, (transitionEndsAtMs ?? nowMs) - nowMs);
-		const targetRatio = staticRatio ?? ratio;
-		element.style.setProperty(property, String(targetRatio));
 		let animation: Animation | undefined;
 		function animatePhase(deadlineMs: number) {
 			const phaseAnimation = element!.animate([
@@ -88,7 +92,11 @@ export function useProgressAnimation(
 			animation?.cancel();
 			animation = isAnimating && endsAtMs !== null ? animatePhase(endsAtMs) : undefined;
 		}
-		motionPreference.addEventListener("change", handleMotionPreferenceChange);
+		if (typeof motionPreference.addEventListener === "function") {
+			motionPreference.addEventListener("change", handleMotionPreferenceChange);
+		} else {
+			motionPreference.addListener(handleMotionPreferenceChange);
+		}
 
 		return () => {
 			const paintedRatio = animation
@@ -100,7 +108,11 @@ export function useProgressAnimation(
 				transitionEndsAtMs,
 			};
 			animation?.cancel();
-			motionPreference.removeEventListener("change", handleMotionPreferenceChange);
+			if (typeof motionPreference.removeEventListener === "function") {
+				motionPreference.removeEventListener("change", handleMotionPreferenceChange);
+			} else {
+				motionPreference.removeListener(handleMotionPreferenceChange);
+			}
 		};
-	}, [elementRef, property, endsAtMs, phaseDurationMs, phaseStartRatio, phaseEndRatio, transitionId, staticRatio, isAnimating]);
+	}, [elementRef, property, endsAtMs, phaseDurationMs, phaseStartRatio, phaseEndRatio, transitionId, staticRatio, isAnimating, canAnimate]);
 }

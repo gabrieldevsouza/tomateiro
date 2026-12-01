@@ -35,16 +35,18 @@ export function useCountdownInputAlignment(
         };
 
         // Font size follows this field's container, not arbitrary mutations elsewhere in the dialog.
-        const resizeObserver = new ResizeObserver(alignInput);
-        resizeObserver.observe(input, { box: "border-box" });
-        document.fonts.addEventListener("loadingdone", alignInput);
-        void document.fonts.ready.then(alignInput);
+        const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(alignInput) : null;
+        if (resizeObserver) resizeObserver.observe(input, { box: "border-box" });
+        else window.addEventListener("resize", alignInput);
+        document.fonts?.addEventListener?.("loadingdone", alignInput);
+        void document.fonts?.ready?.then(alignInput);
         alignInput();
 
         return () => {
             disposed = true;
-            resizeObserver.disconnect();
-            document.fonts.removeEventListener("loadingdone", alignInput);
+            if (resizeObserver) resizeObserver.disconnect();
+            else window.removeEventListener("resize", alignInput);
+            document.fonts?.removeEventListener?.("loadingdone", alignInput);
         };
     }, [inputRef, wrapperRef]);
 }

@@ -1,9 +1,9 @@
-import type { ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 
 interface TimerControlButtonProps {
     ariaLabel: string;
     title?: string;
-    onClick?: () => void;
+    onClick?: MouseEventHandler<HTMLButtonElement>;
     disabled?: boolean;
 
     icon: ReactNode;

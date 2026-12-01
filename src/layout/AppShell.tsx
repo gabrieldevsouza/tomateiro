@@ -18,7 +18,7 @@ function AppShell({ children }: AppShellProps) {
 		<TitlebarPortalContext.Provider value={{ setContainer: setTitlebarContainer, height: titlebarHeight }}>
 			<div
 				className="
-					relative
+					app-shell relative
 					h-screen
 					w-screen
 					overflow-hidden

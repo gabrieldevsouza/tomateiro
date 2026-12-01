@@ -3,6 +3,7 @@ import ProgressIndicator from "./components/ProgressIndicator";
 import TimerControls from "./components/TimerControls";
 import TimerDisplay, { type TimerDisplayMode } from "./components/TimerDisplay";
 import TimerSettingsDialog from "./components/dialogs/TimerSettingsDialog";
+import { PomodoroCompletionSound } from "./pomodoroCompletionSound";
 
 import {
 	createInitialPomodoroTimerState,
@@ -15,7 +16,7 @@ import {
 	type PomodoroTimerAction,
 } from "./model/pomodoroTimer";
 
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useState } from "react";
 
 // Choose "digital" for instant updates or "countdown" for animated digits.
 const TIMER_DISPLAY_MODE: TimerDisplayMode = "countdown";
@@ -37,6 +38,12 @@ function PomodoroPanel({ isEditing, onCloseEditor }: PomodoroPanelProps) {
 		undefined,
 		createInitialPomodoroTimerState,
 	);
+	const [completionSound] = useState(() => new PomodoroCompletionSound(timerState.completionId));
+	useEffect(() => {
+		completionSound.notify(timerState.completionId);
+	}, [completionSound, timerState.completionId]);
+	useEffect(() => () => { void completionSound.dispose(); }, [completionSound]);
+
 	// Only user actions request a short catch-up; millisecond ticks keep their natural motion.
 	const [progressTransitionId, requestProgressTransition] = useReducer((id: number) => id + 1, 0);
 	const cycleProgress = getPomodoroCycleProgress(timerState);
@@ -77,13 +84,13 @@ function PomodoroPanel({ isEditing, onCloseEditor }: PomodoroPanelProps) {
 
 	return (
 		<>
-		<div className="grid aspect-8/9 w-[min(100cqw,88.8889cqh)] grid-cols-[minmax(0,3fr)_minmax(0,10fr)_minmax(0,3fr)] grid-rows-[minmax(0,1fr)_minmax(0,4fr)_minmax(0,1fr)]">
+		<div className="timer-panel grid aspect-8/9 w-[min(100cqw,88.8889cqh)] grid-cols-[minmax(0,3fr)_minmax(0,10fr)_minmax(0,3fr)] grid-rows-[minmax(0,1fr)_minmax(0,4fr)_minmax(0,1fr)]">
 			{/* Fit Steps and timer to their content; rows 2, 4 and 6 share the remaining
 			    height equally. Progress and controls keep their original shares of 180fr.
 			    Steps may span the outer panel: (3 + 10 + 3) / 10 times this central column. */}
 			<div
 				className="
-					row-start-2
+					timer-face row-start-2
 					col-start-2
 					relative
 					grid
@@ -98,7 +105,7 @@ function PomodoroPanel({ isEditing, onCloseEditor }: PomodoroPanelProps) {
 					grid-rows-[auto_minmax(0,1.2fr)_auto_minmax(0,1.2fr)_calc(100%*13/180)_minmax(0,1fr)_calc(100%*28/180)]
 				"
 			>
-				<div className="absolute inset-x-0 bottom-full h-[12.5%] @container-size">
+				<div className="timer-phase absolute inset-x-0 bottom-full h-[12.5%] @container-size">
 					<p
 						className="flex h-full items-center justify-center whitespace-nowrap font-[Epilogue] text-[#00CBEA] leading-none"
 						style={{ fontSize: "min(7cqw,40cqh)" }}
@@ -134,7 +141,7 @@ function PomodoroPanel({ isEditing, onCloseEditor }: PomodoroPanelProps) {
 				</div>
 
 				<div className="
-					row-start-5
+					cycle-progress-slot row-start-5
 					min-h-0
 					min-w-0
 				">
@@ -168,6 +175,7 @@ function PomodoroPanel({ isEditing, onCloseEditor }: PomodoroPanelProps) {
 								type: "start",
 								nowMs: performance.now(),
 							});
+							void completionSound.prepare();
 						}}
 						onPause={() => {
 							dispatch({

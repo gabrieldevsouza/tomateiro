@@ -31,7 +31,8 @@ export function useTitlebarVisibility(isMaximized: boolean, portalContainer: HTM
 			interaction.pointerInside || (
 				interaction.windowFocused && document.hasFocus() &&
 				titlebarRef.current?.contains(activeElement) &&
-				activeElement?.matches(":focus-visible")
+				// WebKit 13 throws for an unknown pseudo-class in matches().
+				(!CSS.supports("selector(:focus-visible)") || activeElement?.matches(":focus-visible"))
 			);
 	}, []);
 
