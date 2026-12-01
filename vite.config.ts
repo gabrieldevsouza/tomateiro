@@ -6,6 +6,8 @@ const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // The production bundle also runs in the system WebKit on macOS High Sierra.
+  build: { target: "safari13" },
   clearScreen: false,
   server: {
     host: host || false,

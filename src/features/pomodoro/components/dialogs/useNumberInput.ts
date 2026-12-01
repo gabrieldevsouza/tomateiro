@@ -64,7 +64,7 @@ export function useNumberInput(value: string | number, min: number, max: number,
             }
             if (document.activeElement === input) input.select();
         }
-        if (active.button.hasPointerCapture(active.pointerId)) active.button.releasePointerCapture(active.pointerId);
+        if (active.button.hasPointerCapture?.(active.pointerId)) active.button.releasePointerCapture(active.pointerId);
     }
 
     function pointerInside(active: NumberInputPress, event: { clientX: number; clientY: number }) {

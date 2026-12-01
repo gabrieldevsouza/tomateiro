@@ -137,7 +137,7 @@ function CycleSteps({
                 }}
             >
                 <div
-                    className="absolute top-1/2 left-1/2 flex w-max -translate-x-1/2 -translate-y-1/2 flex-col"
+                    className="cycle-steps-scale absolute top-1/2 left-1/2 flex w-max -translate-x-1/2 -translate-y-1/2 flex-col"
                     // Steps may exceed the panel cell, but must fit within the central grid track.
                     style={{
                         "--pomodoro-steps-scale": `min(calc(100cqh / ${unscaledHeight}), calc(100cqw / ${unscaledWidth}))`,

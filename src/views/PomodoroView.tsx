@@ -8,7 +8,7 @@ function PomodoroView() {
 	return (
 		<section
 			className="
-				relative
+				pomodoro-view relative
 				flex
 				h-full
 				w-full
@@ -18,7 +18,7 @@ function PomodoroView() {
 			"
 		>
 			<PomodoroPanel isEditing={isEditing} onCloseEditor={() => setIsEditing(false)} />
-			<div className="absolute bottom-[min(1.5cqw,2.5cqh)] right-[min(1.5cqw,2.5cqh)] aspect-square h-[5.93cqh]">
+			<div className="timer-editor-control absolute bottom-[min(1.5cqw,2.5cqh)] right-[min(1.5cqw,2.5cqh)] aspect-square h-[5.93cqh]">
 				<EditTimerButton onClick={() => setIsEditing(true)} />
 			</div>
 		</section>

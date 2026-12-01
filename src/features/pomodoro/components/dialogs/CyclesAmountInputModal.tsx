@@ -36,7 +36,7 @@ function CyclesAmountInputModal({
             @container-size"
         >
             <div className={`
-            input grid cursor-default
+            sessions-field input grid cursor-default
             grid-cols-[minmax(0,3fr)_minmax(0,1fr)]
             items-center
             h-full w-full min-h-0 min-w-0 max-w-none

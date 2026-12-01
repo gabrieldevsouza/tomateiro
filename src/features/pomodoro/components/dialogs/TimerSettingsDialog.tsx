@@ -134,7 +134,24 @@ function TimerSettingsDialog({ settings, onSave, onClose }: TimerSettingsDialogP
 		const dialog = dialogRef.current;
 		if (!dialog) return;
 
-		dialog.showModal();
+		const nativeModal = typeof dialog.showModal === "function";
+		const returnFocusTo = document.activeElement;
+		const background = nativeModal ? null : document.getElementById("root");
+		const previousHidden = background?.getAttribute("aria-hidden");
+		function focusFirstField() {
+			formRef.current?.querySelector<HTMLInputElement>('input[name="focusDurationMs.hours"]')?.focus({ preventScroll: true });
+		}
+		function keepFocusInside(event: FocusEvent) {
+			if (event.target instanceof Node && !dialog!.contains(event.target)) focusFirstField();
+		}
+		if (nativeModal) {
+			dialog.showModal();
+		} else {
+			dialog.setAttribute("open", "");
+			focusFirstField();
+			background?.setAttribute("aria-hidden", "true");
+			document.addEventListener("focusin", keepFocusInside);
+		}
 		setTitlebarContainer?.(dialog);
 		// Include the portaled window controls in the modal's keyboard navigation.
 		function handleDialogKeyDown(event: KeyboardEvent) {
@@ -155,14 +172,20 @@ function TimerSettingsDialog({ settings, onSave, onClose }: TimerSettingsDialogP
 			}
 		}
 		dialog.addEventListener("keydown", handleDialogKeyDown);
-		const focusFrame = window.requestAnimationFrame(() => {
-			formRef.current?.querySelector<HTMLInputElement>('input[name="focusDurationMs.hours"]')?.focus({ preventScroll: true });
-		});
+		const focusFrame = window.requestAnimationFrame(focusFirstField);
 		return () => {
 			window.cancelAnimationFrame(focusFrame);
 			dialog.removeEventListener("keydown", handleDialogKeyDown);
 			setTitlebarContainer?.(null);
-			dialog.close();
+			if (nativeModal) {
+				dialog.close();
+			} else {
+				document.removeEventListener("focusin", keepFocusInside);
+				dialog.removeAttribute("open");
+				if (previousHidden == null) background?.removeAttribute("aria-hidden");
+				else background?.setAttribute("aria-hidden", previousHidden);
+				if (returnFocusTo instanceof HTMLElement && returnFocusTo.isConnected) returnFocusTo.focus();
+			}
 		};
 	}, [setTitlebarContainer]);
 
@@ -172,12 +195,20 @@ function TimerSettingsDialog({ settings, onSave, onClose }: TimerSettingsDialogP
 	return createPortal(
 		<dialog
 			ref={dialogRef}
+			role="dialog"
+			aria-modal="true"
 			className="modal @container-size select-none"
 			style={{ paddingTop: titlebarHeight }}
 			aria-labelledby={titleId}
 			aria-describedby={descriptionId}
 			onCopy={handleClipboard}
 			onCut={handleClipboard}
+			onKeyDown={(event) => {
+				if (event.key === "Escape" && !event.defaultPrevented && typeof event.currentTarget.showModal !== "function") {
+					event.preventDefault();
+					onClose();
+				}
+			}}
 			onCancel={(event) => {
 				event.preventDefault();
 				onClose();
